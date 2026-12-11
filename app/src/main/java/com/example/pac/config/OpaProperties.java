@@ -11,4 +11,6 @@ public record OpaProperties(
         @DefaultValue("authz") String packageName,
         @DefaultValue("2s") Duration timeout,
         @DefaultValue("true") boolean syncOnStartup,
-        @DefaultValue("true") boolean seedSamplePolicies) {}
+        @DefaultValue("true") boolean seedSamplePolicies,
+        /** Name of a Spring SSL bundle holding the client cert + CA for mutual TLS; blank = plain HTTP. */
+        @DefaultValue("") String sslBundle) {}

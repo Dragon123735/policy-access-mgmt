@@ -1,13 +1,11 @@
 app:
-  jwt:
-    secret: test-secret-test-secret-test-secret-0123456789
-    ttl: 1h
+  auth:
+    issuer: http://issuer.test/realms/pac
+    jwk-set-uri: http://localhost:1/placeholder   # replaced with the WireMock JWKS URL at runtime
+    audience: pac-api
   opa:
     sync-on-startup: false
     seed-sample-policies: false
-  demo:
-    admin-password: admin
-    user-password: user
 
 spring:
   datasource:

@@ -39,7 +39,7 @@
             <input id="password" type="password" class="form-control" autocomplete="current-password" required maxlength="200"></div>
           <button class="btn btn-primary w-100" type="submit">Sign in</button>
           <p class="text-muted small mt-3 mb-0">Demo accounts: <code>admin</code> / <code>admin</code> (full access),
-            <code>user</code> / <code>user</code> (authorization testing only).</p>
+            <code>user</code> / <code>user</code> (may only test their own authorization).</p>
         </form>
       </div></div>
     </div></div>
@@ -60,7 +60,7 @@
           <div class="row g-3">
             <div class="col-md-6"><label class="form-label" for="az-subject">Subject (JSON)</label>
               <textarea id="az-subject" class="form-control mono" rows="5">{
-  "id": "alice",
+  "id": "user",
   "roles": ["USER"],
   "department": "engineering"
 }</textarea></div>

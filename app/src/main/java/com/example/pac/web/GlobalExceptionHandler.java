@@ -5,7 +5,7 @@ import com.example.pac.exception.Exceptions.ConflictException;
 import com.example.pac.exception.Exceptions.InvalidPolicyException;
 import com.example.pac.exception.Exceptions.NotFoundException;
 import com.example.pac.exception.Exceptions.PolicyEngineUnavailableException;
-import com.example.pac.exception.Exceptions.UnauthorizedException;
+import com.example.pac.exception.Exceptions.ForbiddenException;
 import java.time.Instant;
 import java.util.List;
 import org.slf4j.Logger;
@@ -39,8 +39,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(ConflictException.class)
     ResponseEntity<Object> conflict(ConflictException e) { return body(HttpStatus.CONFLICT, e.getMessage(), List.of()); }
 
-    @ExceptionHandler(UnauthorizedException.class)
-    ResponseEntity<Object> unauthorized(UnauthorizedException e) { return body(HttpStatus.UNAUTHORIZED, e.getMessage(), List.of()); }
+    @ExceptionHandler(ForbiddenException.class)
+    ResponseEntity<Object> forbidden(ForbiddenException e) { return body(HttpStatus.FORBIDDEN, e.getMessage(), List.of()); }
 
     @ExceptionHandler(InvalidPolicyException.class)
     ResponseEntity<Object> invalidPolicy(InvalidPolicyException e) {

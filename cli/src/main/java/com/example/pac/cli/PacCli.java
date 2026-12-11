@@ -36,7 +36,10 @@ public class PacCli implements Runnable {
     @Option(names = "--url", description = "API base URL (env PAC_URL, default http://localhost:8080)")
     String url;
 
-    @Option(names = "--token", description = "JWT (env PAC_TOKEN)")
+    @Option(names = "--issuer", description = "OIDC issuer URL (env PAC_ISSUER, default http://localhost:8180/realms/pac)")
+    String issuer;
+
+    @Option(names = "--token", description = "Access token (env PAC_TOKEN)")
     String token;
 
     @Option(names = {"-o", "--output"}, defaultValue = "json", description = "Output format: json | table")
@@ -57,6 +60,12 @@ public class PacCli implements Runnable {
         String u = url != null ? url : env.apply("PAC_URL");
         String t = token != null ? token : env.apply("PAC_TOKEN");
         return new ApiClient(u == null || u.isBlank() ? "http://localhost:8080" : u, t);
+    }
+
+    String issuerUrl() {
+        String i = issuer != null ? issuer : env.apply("PAC_ISSUER");
+        String url = i == null || i.isBlank() ? "http://localhost:8180/realms/pac" : i;
+        return url.endsWith("/") ? url.substring(0, url.length() - 1) : url;
     }
 
     static PacCli root(CommandSpec spec) {
@@ -85,19 +94,30 @@ public class PacCli implements Runnable {
         }
     }
 
-    @Command(name = "login", description = "Obtain a JWT from /api/v1/auth/login.")
+    @Command(name = "login", description = "Get an access token from the OIDC provider (dev: password grant).")
     static class Login extends Base {
         @Option(names = {"-u", "--username"}, required = true) String username;
         @Option(names = {"-p", "--password"}, required = true, arity = "0..1", interactive = true,
                 description = "Password (prompted if omitted)") char[] password;
-        @Option(names = "--raw", description = "Print only the token (handy for $(...))") boolean raw;
+        @Option(names = "--client-id", defaultValue = "pac-cli", description = "OIDC client id") String clientId;
+        @Option(names = "--raw", description = "Print only the access token (handy for $(...))") boolean raw;
 
         @Override
         void execute(PacCli root, ApiClient api) {
-            ObjectNode body = api.mapper().createObjectNode()
-                    .put("username", username).put("password", new String(password));
-            JsonNode res = api.request("POST", "/api/v1/auth/login", body);
-            root.out.println(raw ? res.path("token").asText() : res.toPrettyString());
+            JsonNode res = api.postForm(root.issuerUrl() + "/protocol/openid-connect/token", java.util.Map.of(
+                    "grant_type", "password", "client_id", clientId,
+                    "username", username, "password", new String(password)));
+            String token = res.path("access_token").asText();
+            if (token.isEmpty()) {
+                throw new ApiException("Identity provider did not return an access token");
+            }
+            if (raw) {
+                root.out.println(token);
+            } else {
+                // The refresh token is deliberately not printed: it is a long-lived credential.
+                root.out.println(api.mapper().createObjectNode()
+                        .put("access_token", token).put("expires_in", res.path("expires_in").asInt()).toPrettyString());
+            }
         }
     }
 

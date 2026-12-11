@@ -47,8 +47,11 @@ class PacCliTest {
             String method = ex.getRequestMethod();
             boolean authed = ("Bearer " + TOKEN).equals(auth);
 
-            if (path.equals("/api/v1/auth/login")) {
-                response = "{\"token\":\"" + TOKEN + "\",\"token_type\":\"Bearer\",\"roles\":[\"ADMIN\"]}";
+            if (path.equals("/realms/pac/protocol/openid-connect/token")) {
+                boolean good = body.contains("grant_type=password") && body.contains("client_id=pac-cli")
+                        && body.contains("username=admin") && body.contains("password=admin");
+                status = good ? 200 : 401;
+                response = good ? "{\"access_token\":\"" + TOKEN + "\",\"refresh_token\":\"secret-refresh\",\"expires_in\":300}" : "{}";
             } else if (!authed) {
                 status = 401;
             } else if (path.equals("/api/v1/authorize")) {
@@ -91,7 +94,8 @@ class PacCliTest {
         cli.env = Map.of("PAC_TOKEN", TOKEN)::get;
         CommandLine cmd = new CommandLine(cli);
         cmd.setErr(new PrintWriter(stderr, true));
-        List<String> all = new ArrayList<>(List.of("--url", "http://127.0.0.1:" + server.getAddress().getPort()));
+        String base = "http://127.0.0.1:" + server.getAddress().getPort();
+        List<String> all = new ArrayList<>(List.of("--url", base, "--issuer", base + "/realms/pac"));
         all.addAll(List.of(args));
         return cmd.execute(all.toArray(String[]::new));
     }
@@ -175,6 +179,18 @@ class PacCliTest {
     void loginRawPrintsOnlyTheToken() {
         assertThat(run("login", "-u", "admin", "-p", "admin", "--raw")).isZero();
         assertThat(out().trim()).isEqualTo(TOKEN);
+    }
+
+    @Test
+    void loginWithoutRawNeverPrintsTheRefreshToken() {
+        assertThat(run("login", "-u", "admin", "-p", "admin")).isZero();
+        assertThat(out()).contains("access_token").doesNotContain("secret-refresh");
+    }
+
+    @Test
+    void loginWithBadCredentialsFailsCleanly() {
+        assertThat(run("login", "-u", "admin", "-p", "wrong")).isEqualTo(1);
+        assertThat(stderr.toString()).contains("Login failed");
     }
 
     @Test

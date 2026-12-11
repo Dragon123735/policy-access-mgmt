@@ -13,8 +13,9 @@ public final class Exceptions {
         public ConflictException(String message) { super(message); }
     }
 
-    public static class UnauthorizedException extends RuntimeException {
-        public UnauthorizedException(String message) { super(message); }
+    /** Authenticated caller asked for something their identity does not permit. Maps to 403. */
+    public static class ForbiddenException extends RuntimeException {
+        public ForbiddenException(String message) { super(message); }
     }
 
     /** OPA rejected the Rego (syntax/compile error). Maps to 400. */

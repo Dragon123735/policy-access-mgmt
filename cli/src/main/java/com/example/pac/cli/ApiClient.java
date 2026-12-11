@@ -67,6 +67,41 @@ public class ApiClient {
         }
     }
 
+    /**
+     * POSTs an application/x-www-form-urlencoded body to an absolute URL (used for the OIDC token
+     * endpoint, which is not part of the PAC API and takes no bearer token).
+     */
+    public JsonNode postForm(String url, java.util.Map<String, String> form) {
+        try {
+            String body = form.entrySet().stream()
+                    .map(e -> java.net.URLEncoder.encode(e.getKey(), java.nio.charset.StandardCharsets.UTF_8) + "="
+                            + java.net.URLEncoder.encode(e.getValue(), java.nio.charset.StandardCharsets.UTF_8))
+                    .collect(java.util.stream.Collectors.joining("&"));
+            HttpRequest request = HttpRequest.newBuilder(URI.create(url))
+                    .timeout(Duration.ofSeconds(15))
+                    .header("Content-Type", "application/x-www-form-urlencoded")
+                    .header("Accept", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(body))
+                    .build();
+            HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() == 401 || response.statusCode() == 400) {
+                throw new ApiException("Login failed: invalid credentials or client not allowed (HTTP "
+                        + response.statusCode() + ")");
+            }
+            if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                throw new ApiException("Identity provider returned HTTP " + response.statusCode());
+            }
+            return mapper.readTree(response.body());
+        } catch (IOException e) {
+            throw new ApiException("Could not reach the identity provider: " + e.getMessage());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new ApiException("Interrupted");
+        } catch (IllegalArgumentException e) {
+            throw new ApiException("Invalid issuer URL: " + url);
+        }
+    }
+
     private String describe(String body) {
         try {
             JsonNode n = mapper.readTree(body);

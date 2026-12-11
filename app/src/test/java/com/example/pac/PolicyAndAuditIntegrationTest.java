@@ -158,7 +158,7 @@ class PolicyAndAuditIntegrationTest extends AbstractIntegrationTest {
                 "resource", Map.of("type", "doc"),
                 "action", "delete"));
 
-        String response = mvc.perform(post("/api/v1/authorize").header(HttpHeaders.AUTHORIZATION, userToken())
+        String response = mvc.perform(post("/api/v1/authorize").header(HttpHeaders.AUTHORIZATION, adminToken())
                         .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.allowed").value(false))
@@ -183,13 +183,13 @@ class PolicyAndAuditIntegrationTest extends AbstractIntegrationTest {
 
         mvc.perform(post("/api/v1/authorize").header(HttpHeaders.AUTHORIZATION, userToken())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"subject\":{},\"resource\":{},\"action\":\"read\"}"))
+                        .content("{\"subject\":{\"id\":\"user\"},\"resource\":{},\"action\":\"read\"}"))
                 .andExpect(status().isServiceUnavailable());
     }
 
     @Test
     void opaInputContainsSubjectResourceActionAndContext() throws Exception {
-        mvc.perform(post("/api/v1/authorize").header(HttpHeaders.AUTHORIZATION, userToken())
+        mvc.perform(post("/api/v1/authorize").header(HttpHeaders.AUTHORIZATION, adminToken())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"subject\":{\"department\":\"eng\"},\"resource\":{\"department\":\"eng\"},"
                                 + "\"action\":\"read\",\"context\":{\"ip\":\"10.0.0.1\"}}"))

@@ -1,22 +1,19 @@
 package com.example.pac.config;
 
-import com.example.pac.security.JwtAuthenticationFilter;
-import com.example.pac.security.JwtService;
+import com.example.pac.security.KeycloakRoleConverter;
 import com.example.pac.security.RateLimitFilter;
+import com.example.pac.security.TokenValidation;
 import java.util.List;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.http.HttpMethod;
-import org.springframework.http.HttpStatus;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
-import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.authentication.HttpStatusEntryPoint;
-import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -26,33 +23,38 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 public class SecurityConfig {
 
     @Bean
-    PasswordEncoder passwordEncoder() {
-        return new BCryptPasswordEncoder();
+    JwtDecoder jwtDecoder(AuthProperties props) {
+        return TokenValidation.decoder(props);
     }
 
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http, JwtService jwtService, RateLimitProperties rateLimit)
-            throws Exception {
-        JwtAuthenticationFilter jwtFilter = new JwtAuthenticationFilter(jwtService);
-        RateLimitFilter rateLimitFilter = new RateLimitFilter(rateLimit);
+    JwtAuthenticationConverter jwtAuthenticationConverter() {
+        JwtAuthenticationConverter converter = new JwtAuthenticationConverter();
+        converter.setJwtGrantedAuthoritiesConverter(new KeycloakRoleConverter());
+        converter.setPrincipalClaimName("preferred_username");
+        return converter;
+    }
 
+    @Bean
+    SecurityFilterChain securityFilterChain(HttpSecurity http, JwtDecoder decoder,
+                                            JwtAuthenticationConverter converter,
+                                            RateLimitProperties rateLimit) throws Exception {
         http
             // Stateless bearer-token API: no cookies/sessions, hence no CSRF surface.
             .csrf(csrf -> csrf.disable())
             .cors(Customizer.withDefaults())
             .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
-                .requestMatchers(HttpMethod.POST, "/api/v1/auth/login").permitAll()
                 .requestMatchers("/v3/api-docs/**", "/swagger-ui.html", "/swagger-ui/**").permitAll()
                 .requestMatchers("/actuator/health/**", "/error").permitAll()
-                // Admin-only management endpoints (JWT role ADMIN).
+                // Admin-only management endpoints (realm role ADMIN).
                 .requestMatchers("/api/v1/policies/**", "/api/v1/audit/**").hasRole("ADMIN")
-                // Everything else (e.g. /authorize) needs any valid token.
+                // Everything else (e.g. /authorize) needs any valid token; finer rules live in the services.
                 .anyRequest().authenticated())
-            // Unauthenticated -> 401 (default would be 403). Authenticated-but-forbidden stays 403.
-            .exceptionHandling(e -> e.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
-            .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class)
-            .addFilterAfter(rateLimitFilter, JwtAuthenticationFilter.class);
+            // Missing/invalid token -> 401 + WWW-Authenticate; valid token without role -> 403.
+            .oauth2ResourceServer(o -> o.jwt(j -> j.decoder(decoder).jwtAuthenticationConverter(converter)))
+            // Rate limit after authentication so buckets are keyed per user.
+            .addFilterAfter(new RateLimitFilter(rateLimit), BearerTokenAuthenticationFilter.class);
         return http.build();
     }
 

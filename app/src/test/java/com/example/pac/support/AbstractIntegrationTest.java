@@ -1,24 +1,21 @@
 package com.example.pac.support;
 
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-
-import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.github.tomakehurst.wiremock.client.WireMock;
-import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 
-/** Real Spring context + real PostgreSQL (Testcontainers) + WireMock standing in for OPA. */
+/**
+ * Real Spring context + real PostgreSQL (Testcontainers). WireMock plays two roles: the OPA server
+ * and the identity provider's JWKS endpoint, so tokens go through the real validation path.
+ */
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
@@ -34,28 +31,22 @@ public abstract class AbstractIntegrationTest {
         registry.add("spring.datasource.username", Infra.POSTGRES::getUsername);
         registry.add("spring.datasource.password", Infra.POSTGRES::getPassword);
         registry.add("app.opa.url", Infra.OPA::baseUrl);
+        registry.add("app.auth.jwk-set-uri", () -> Infra.OPA.baseUrl() + "/jwks");
     }
 
     @BeforeEach
-    void resetOpaStubs() {
+    void resetStubs() {
         Infra.OPA.resetAll();
         // Happy-path defaults; individual tests override as needed.
+        Infra.OPA.stubFor(WireMock.get(WireMock.urlPathEqualTo("/jwks"))
+                .willReturn(WireMock.okJson(TestTokens.jwks(TestTokens.KEY))));
         Infra.OPA.stubFor(WireMock.put(WireMock.urlPathMatching("/v1/policies/.*")).willReturn(WireMock.ok()));
         Infra.OPA.stubFor(WireMock.delete(WireMock.urlPathMatching("/v1/policies/.*")).willReturn(WireMock.ok()));
         Infra.OPA.stubFor(WireMock.post(WireMock.urlPathEqualTo("/v1/data/authz"))
                 .willReturn(WireMock.okJson("{\"result\":{\"allow\":true,\"reasons\":[\"role USER permits read\"]}}")));
     }
 
-    protected String login(String username, String password) throws Exception {
-        String body = json.writeValueAsString(Map.of("username", username, "password", password));
-        String response = mvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON).content(body))
-                .andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString();
-        JsonNode node = json.readTree(response);
-        return "Bearer " + node.get("token").asText();
-    }
+    protected String adminToken() { return TestTokens.admin(); }
 
-    protected String adminToken() throws Exception { return login("admin", "admin"); }
-
-    protected String userToken() throws Exception { return login("user", "user"); }
+    protected String userToken() { return TestTokens.user(); }
 }

@@ -1,7 +1,15 @@
 # Usage:  cp .env.example .env && docker compose up --build
-# UI:      http://localhost:8081      API/Swagger: http://localhost:8080/swagger-ui.html
+# UI: http://localhost:8081   API/Swagger: http://localhost:8080/swagger-ui.html   Keycloak: http://localhost:8180
 
 services:
+  # One-shot: creates a throwaway dev CA + OPA server cert + app client cert into a shared volume (mTLS).
+  certs:
+    image: alpine:3.20
+    command: ["sh", "-c", "apk add --no-cache openssl >/dev/null && sh /gen-certs.sh /certs"]
+    volumes:
+      - ./certs/gen-certs.sh:/gen-certs.sh:ro
+      - certs:/certs
+
   postgres:
     image: postgres:15-alpine
     environment:
@@ -17,12 +25,49 @@ services:
       retries: 10
     # No published port: only the app can reach the database.
 
-  opa:
-    # Pin a specific tag in production. NOTE: OPA runs WITHOUT authn/authz here (see README).
-    image: openpolicyagent/opa:latest
-    command: ["run", "--server", "--addr=0.0.0.0:8181", "--log-level=info"]
+  # Identity provider (OIDC). `start-dev` uses an embedded H2 database: fine for a demo, NOT for production.
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0.7
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?set KEYCLOAK_ADMIN_PASSWORD in .env}
+      # Tokens always carry iss=http://localhost:8180/realms/pac, whichever URL the caller used
+      # (browser via localhost, app via the compose network). The app validates against that exact issuer.
+      KC_HOSTNAME: http://localhost:8180
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HTTP_ENABLED: "true"
+    volumes:
+      - ./keycloak/realm-pac.json:/opt/keycloak/data/import/realm-pac.json:ro
     ports:
-      - "127.0.0.1:8181:8181"   # loopback only, for debugging with curl
+      - "8180:8080"
+    healthcheck:
+      # The image has no curl; speak HTTP over bash's /dev/tcp.
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /realms/pac HTTP/1.1\\r\\nHost: localhost:8080\\r\\nConnection: close\\r\\n\\r\\n' >&3 && head -1 <&3 | grep -q '200'"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+
+  opa:
+    # Pin a specific tag in production.
+    image: openpolicyagent/opa:latest
+    # Mutual TLS: only clients presenting a certificate signed by our CA may talk to OPA.
+    command:
+      - run
+      - --server
+      - --addr=0.0.0.0:8181
+      - --log-level=info
+      - --tls-cert-file=/certs/opa.crt
+      - --tls-private-key-file=/certs/opa.key
+      - --tls-ca-cert-file=/certs/ca.crt
+      - --authentication=tls
+    volumes:
+      - certs:/certs:ro
+    depends_on:
+      certs:
+        condition: service_completed_successfully
+    # No published port: OPA is reachable only from inside the compose network.
 
   app:
     build:
@@ -31,17 +76,26 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      keycloak:
+        condition: service_healthy
       opa:
         condition: service_started
+      certs:
+        condition: service_completed_successfully
     environment:
       DB_URL: jdbc:postgresql://postgres:5432/pac
       DB_USER: ${DB_USER:?set DB_USER in .env}
       DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
-      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
-      OPA_URL: http://opa:8181
+      OIDC_ISSUER: http://localhost:8180/realms/pac
+      OIDC_JWKS_URI: http://keycloak:8080/realms/pac/protocol/openid-connect/certs
+      OPA_URL: https://opa:8181
+      OPA_SSL_BUNDLE: opa
+      OPA_CLIENT_CERT: file:/certs/client.crt
+      OPA_CLIENT_KEY: file:/certs/client.key
+      OPA_CA_CERT: file:/certs/ca.crt
       CORS_ALLOWED_ORIGINS: http://localhost:8081,http://localhost:3000
-      DEMO_ADMIN_PASSWORD: ${DEMO_ADMIN_PASSWORD:-admin}
-      DEMO_USER_PASSWORD: ${DEMO_USER_PASSWORD:-user}
+    volumes:
+      - certs:/certs:ro
     ports:
       - "8080:8080"
 
@@ -55,3 +109,4 @@ services:
 
 volumes:
   pgdata:
+  certs:

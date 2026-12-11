@@ -4,27 +4,41 @@ import com.example.pac.config.OpaProperties;
 import com.example.pac.exception.Exceptions.InvalidPolicyException;
 import com.example.pac.exception.Exceptions.PolicyEngineUnavailableException;
 import com.fasterxml.jackson.databind.JsonNode;
+import java.net.http.HttpClient;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import org.springframework.boot.ssl.SslBundles;
 import org.springframework.http.MediaType;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
-/** PolicyEngine backed by OPA's REST API (Data API + Policy API). */
+/**
+ * PolicyEngine backed by OPA's REST API (Data API + Policy API).
+ * When {@code app.opa.ssl-bundle} is set, the connection uses mutual TLS: the app verifies OPA's
+ * certificate against the dev CA and presents its own client certificate, which OPA requires.
+ */
 @Component
 public class OpaPolicyEngine implements PolicyEngine {
 
     private final RestClient rest;
     private final String packageName;
 
-    public OpaPolicyEngine(RestClient.Builder builder, OpaProperties props) {
-        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout((int) props.timeout().toMillis());
-        factory.setReadTimeout((int) props.timeout().toMillis());
+    public OpaPolicyEngine(RestClient.Builder builder, OpaProperties props, SslBundles sslBundles) {
+        // HTTP/1.1 on purpose: the JDK client otherwise attempts an h2c upgrade on plain HTTP and OPA
+        // calls are small, sequential request/response pairs that gain nothing from multiplexing.
+        HttpClient.Builder http = HttpClient.newBuilder()
+                .version(HttpClient.Version.HTTP_1_1)
+                .connectTimeout(props.timeout());
+        if (props.sslBundle() != null && !props.sslBundle().isBlank()) {
+            // Mutual TLS: trust only our CA for OPA's cert and present the app's client certificate.
+            http.sslContext(sslBundles.getBundle(props.sslBundle()).createSslContext());
+        }
+        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(http.build());
+        factory.setReadTimeout(props.timeout());
         this.rest = builder.clone().baseUrl(props.url()).requestFactory(factory).build();
         this.packageName = props.packageName();
     }

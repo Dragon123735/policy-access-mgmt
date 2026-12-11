@@ -18,12 +18,6 @@ public final class Dtos {
 
     private Dtos() {}
 
-    public record LoginRequest(
-            @NotBlank @Size(max = 100) String username,
-            @NotBlank @Size(max = 200) String password) {}
-
-    public record LoginResponse(String token, String tokenType, long expiresIn, List<String> roles) {}
-
     public record AuthorizeRequest(
             @NotNull Map<String, Object> subject,
             @NotNull Map<String, Object> resource,

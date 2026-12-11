@@ -13,7 +13,7 @@ import org.springframework.test.context.TestPropertySource;
 @TestPropertySource(properties = {"app.rate-limit.capacity=3", "app.rate-limit.window=1h"})
 class RateLimitIntegrationTest extends AbstractIntegrationTest {
 
-    private static final String BODY = "{\"subject\":{},\"resource\":{},\"action\":\"read\"}";
+    private static final String BODY = "{\"subject\":{\"id\":\"user\"},\"resource\":{},\"action\":\"read\"}";
 
     @Test
     void authorizeIsThrottledPerUserAfterCapacityIsExhausted() throws Exception {
@@ -29,6 +29,6 @@ class RateLimitIntegrationTest extends AbstractIntegrationTest {
 
         // A different caller has an independent budget.
         mvc.perform(post("/api/v1/authorize").header(HttpHeaders.AUTHORIZATION, adminToken())
-                .contentType(MediaType.APPLICATION_JSON).content(BODY)).andExpect(status().isOk());
+                .contentType(MediaType.APPLICATION_JSON).content(BODY)).andExpect(status().isOk()); // admin may query any subject
     }
 }

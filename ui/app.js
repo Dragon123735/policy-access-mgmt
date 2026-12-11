@@ -11,8 +11,12 @@
   'use strict';
 
   const API = ''; // same origin: nginx proxies /api to the Spring Boot app
+  // Keycloak is reached directly by the browser (its public URL must equal the token issuer).
+  // INTERIM (phase 1): resource-owner password grant via the dev client "pac-ui". Phase 6 replaces
+  // this with Authorization Code + PKCE and turns direct grants off.
+  const OIDC = 'http://localhost:8180/realms/pac/protocol/openid-connect/token';
   const AUDIT_PAGE = 25;
-  const state = { token: sessionStorage.getItem('token'), roles: JSON.parse(sessionStorage.getItem('roles') || '[]'),
+  const state = { token: sessionStorage.getItem('token'), refresh: sessionStorage.getItem('refresh'), roles: JSON.parse(sessionStorage.getItem('roles') || '[]'),
                   user: sessionStorage.getItem('user'), auditOffset: 0, auditTotal: 0, editingId: null };
 
   const $ = (id) => document.getElementById(id);
@@ -37,7 +41,7 @@
   }
   function clearNotice() { show('alert', false); }
 
-  async function api(method, path, body) {
+  async function api(method, path, body, retried = false) {
     const headers = { 'Accept': 'application/json' };
     if (body !== undefined) headers['Content-Type'] = 'application/json';
     if (state.token) headers['Authorization'] = `Bearer ${state.token}`;
@@ -47,7 +51,12 @@
     } catch (e) {
       throw new Error('Cannot reach the API');
     }
-    if (res.status === 401 && path !== '/api/v1/auth/login') { logout(); throw new Error('Session expired, please sign in again'); }
+    if (res.status === 401 && !retried) {
+      // Access tokens are short-lived (5 min); use the refresh token once. Keycloak rotates it on use.
+      if (await refreshTokens()) return api(method, path, body, true);
+      logout();
+      throw new Error('Session expired, please sign in again');
+    }
     if (res.status === 403) throw new Error('Forbidden: ADMIN role required');
     if (res.status === 429) throw new Error('Rate limit exceeded, slow down');
     const text = await res.text();
@@ -60,6 +69,37 @@
   }
 
   const isAdmin = () => state.roles.includes('ADMIN');
+
+  // Decode (NOT verify) the token payload for display purposes only; the server verifies every request.
+  function claimsOf(jwt) {
+    try { return JSON.parse(atob(jwt.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))); } catch (e) { return {}; }
+  }
+
+  function storeTokens(t) {
+    state.token = t.access_token; state.refresh = t.refresh_token;
+    const c = claimsOf(t.access_token);
+    state.roles = (c.realm_access && c.realm_access.roles) || [];
+    state.user = c.preferred_username || 'unknown';
+    sessionStorage.setItem('token', state.token);
+    sessionStorage.setItem('refresh', state.refresh || '');
+    sessionStorage.setItem('roles', JSON.stringify(state.roles));
+    sessionStorage.setItem('user', state.user);
+  }
+
+  async function tokenRequest(params) {
+    const res = await fetch(OIDC, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                                    body: new URLSearchParams({ client_id: 'pac-ui', ...params }) });
+    if (!res.ok) return null;
+    return res.json();
+  }
+
+  async function refreshTokens() {
+    if (!state.refresh) return false;
+    const t = await tokenRequest({ grant_type: 'refresh_token', refresh_token: state.refresh });
+    if (!t) return false;
+    storeTokens(t);
+    return true;
+  }
 
   // ---------- auth / navigation ----------------------------------------------------------------
   function render() {
@@ -75,7 +115,7 @@
 
   function logout() {
     sessionStorage.clear();
-    Object.assign(state, { token: null, roles: [], user: null });
+    Object.assign(state, { token: null, refresh: null, roles: [], user: null });
     render();
   }
 
@@ -91,11 +131,9 @@
     e.preventDefault();
     clearNotice();
     try {
-      const res = await api('POST', '/api/v1/auth/login', { username: $('username').value, password: $('password').value });
-      state.token = res.token; state.roles = res.roles; state.user = $('username').value;
-      sessionStorage.setItem('token', state.token);
-      sessionStorage.setItem('roles', JSON.stringify(state.roles));
-      sessionStorage.setItem('user', state.user);
+      const t = await tokenRequest({ grant_type: 'password', username: $('username').value, password: $('password').value });
+      if (!t) throw new Error('Invalid username or password');
+      storeTokens(t);
       $('password').value = '';
       render();
     } catch (err) { notify(err.message); }
