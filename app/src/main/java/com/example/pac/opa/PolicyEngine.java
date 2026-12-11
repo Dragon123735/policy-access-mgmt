@@ -17,5 +17,18 @@ public interface PolicyEngine {
     /** Removes a policy module; a missing module is not an error. */
     void deletePolicy(String id);
 
+    /** Ids of all policy modules currently loaded in the engine. */
+    java.util.Set<String> listPolicyIds();
+
+    /** Makes the engine hold exactly these modules (id -> rego): removes extras, then upserts the rest. */
+    default void replaceAll(java.util.Map<String, String> modules) {
+        for (String existing : listPolicyIds()) {
+            if (!modules.containsKey(existing)) {
+                deletePolicy(existing);
+            }
+        }
+        modules.forEach(this::putPolicy);
+    }
+
     record Decision(boolean allowed, String reason) {}
 }

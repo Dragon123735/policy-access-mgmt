@@ -50,6 +50,8 @@
     <ul class="nav nav-tabs mb-3" id="tabs">
       <li class="nav-item"><button class="nav-link active" data-tab="test">Test authorization</button></li>
       <li class="nav-item admin-only"><button class="nav-link" data-tab="policies">Policies</button></li>
+      <li class="nav-item admin-only"><button class="nav-link" data-tab="approvals">Approvals <span id="pending-badge" class="badge text-bg-warning d-none"></span></button></li>
+      <li class="nav-item"><button class="nav-link" data-tab="rebac">Relationships</button></li>
       <li class="nav-item admin-only"><button class="nav-link" data-tab="audit">Audit log</button></li>
     </ul>
 
@@ -103,18 +105,72 @@
               <textarea id="p-rego" class="form-control rego" required spellcheck="false"></textarea></div>
           </div>
           <div class="mt-3">
-            <button class="btn btn-primary" type="submit">Save &amp; push to OPA</button>
+            <button class="btn btn-primary" type="submit">Submit for approval</button>
+            <button class="btn btn-outline-secondary" type="button" id="simulate">Simulate against recent decisions</button>
             <button class="btn btn-link" type="button" id="cancel-edit">Cancel</button>
           </div>
+          <p class="text-muted small mt-2 mb-0">Two-person rule: a change takes effect only after a <em>different</em> admin approves it.</p>
         </form>
+        <div id="sim-result" class="mt-3"></div>
+      </div></div>
+
+      <div id="history" class="card shadow-sm mt-3 d-none"><div class="card-body">
+        <h3 class="h6" id="history-title">History</h3>
+        <div class="table-responsive"><table class="table table-sm mb-2">
+          <thead><tr><th>Ver.</th><th>Name</th><th>Author</th><th>When</th><th></th></tr></thead>
+          <tbody id="history-rows"></tbody>
+        </table></div>
+        <pre id="diff-view" class="result mono d-none"></pre>
+      </div></div>
+    </div>
+
+    <!-- Approvals (two-person rule) -->
+    <div id="tab-approvals" class="d-none">
+      <div class="d-flex justify-content-between mb-2">
+        <h2 class="h5 mb-0">Change requests</h2>
+        <div>
+          <select id="cr-filter" class="form-select form-select-sm d-inline-block w-auto">
+            <option value="PENDING">Pending</option><option value="">All</option>
+            <option value="APPROVED">Approved</option><option value="REJECTED">Rejected</option><option value="CANCELLED">Cancelled</option>
+          </select>
+          <button id="cr-refresh" class="btn btn-sm btn-outline-primary ms-2">Refresh</button>
+        </div>
+      </div>
+      <div class="table-responsive card shadow-sm mb-3"><table class="table table-sm table-hover mb-0">
+        <thead><tr><th>Type</th><th>Policy</th><th>Requested by</th><th>Status</th><th>Decided by</th><th></th></tr></thead>
+        <tbody id="cr-rows"></tbody>
+      </table></div>
+      <pre id="cr-diff" class="result mono d-none"></pre>
+    </div>
+
+    <!-- Relationships (ReBAC) -->
+    <div id="tab-rebac" class="d-none">
+      <div class="card shadow-sm"><div class="card-body">
+        <h2 class="h5">Relationship check</h2>
+        <p class="text-muted small">Does the subject hold the relation on the object, directly or through groups and parent objects?
+          Objects and subjects look like <code>type:id</code>; non-admins can only ask about themselves.</p>
+        <form id="rebac-form">
+          <div class="row g-3">
+            <div class="col-md-4"><label class="form-label" for="rb-object">Object</label>
+              <input id="rb-object" class="form-control mono" value="doc:readme" required maxlength="330"></div>
+            <div class="col-md-3"><label class="form-label" for="rb-relation">Relation</label>
+              <input id="rb-relation" class="form-control mono" value="viewer" required maxlength="64"></div>
+            <div class="col-md-5"><label class="form-label" for="rb-subject">Subject</label>
+              <input id="rb-subject" class="form-control mono" required maxlength="330"></div>
+          </div>
+          <button class="btn btn-primary mt-3" type="submit">Check</button>
+        </form>
+        <div id="rebac-result" class="mt-3"></div>
       </div></div>
     </div>
 
     <!-- Audit -->
     <div id="tab-audit" class="d-none">
       <div class="d-flex justify-content-between mb-2">
-        <h2 class="h5 mb-0">Authorization decisions</h2>
+        <h2 class="h5 mb-0">Authorization decisions
+          <span id="chain-status" class="badge text-bg-secondary ms-2 fs-6 fw-normal">chain not verified</span></h2>
         <div>
+          <button id="audit-verify" class="btn btn-sm btn-outline-dark me-2">Verify hash chain</button>
           <button id="audit-prev" class="btn btn-sm btn-outline-secondary">&laquo; Newer</button>
           <span id="audit-range" class="mx-2 small text-muted"></span>
           <button id="audit-next" class="btn btn-sm btn-outline-secondary">Older &raquo;</button>
@@ -122,7 +178,7 @@
         </div>
       </div>
       <div class="table-responsive card shadow-sm"><table class="table table-sm table-hover mb-0">
-        <thead><tr><th>Time</th><th>Result</th><th>Action</th><th>Subject</th><th>Resource</th><th>Reason</th><th>Decision ID</th></tr></thead>
+        <thead><tr><th>#</th><th>Time</th><th>Kind</th><th>Result</th><th>Action</th><th>Subject</th><th>Resource</th><th>Reason</th><th>Decision ID</th></tr></thead>
         <tbody id="audit-rows"></tbody>
       </table></div>
     </div>

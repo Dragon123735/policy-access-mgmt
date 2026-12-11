@@ -37,6 +37,17 @@ jobs:
             app/build/reports/tests
             cli/build/reports/tests
 
+  rego:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # `opa test` with a coverage floor (95% per policy file); `opa fmt` must produce no diff.
+      - name: Rego unit tests + coverage
+        run: scripts/rego-test.sh 95
+      - name: Rego formatting
+        run: |
+          docker run --rm -v "$PWD/policies:/p:ro" openpolicyagent/opa:latest fmt --list --fail /p
+
   docker:
     needs: test
     runs-on: ubuntu-latest

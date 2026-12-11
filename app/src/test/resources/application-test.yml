@@ -3,6 +3,8 @@ app:
     issuer: http://issuer.test/realms/pac
     jwk-set-uri: http://localhost:1/placeholder   # replaced with the WireMock JWKS URL at runtime
     audience: pac-api
+  audit:
+    hmac-key: test-audit-hmac-key-test-audit-hmac-key-0123
   opa:
     sync-on-startup: false
     seed-sample-policies: false

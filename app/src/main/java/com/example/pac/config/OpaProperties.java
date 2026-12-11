@@ -13,4 +13,6 @@ public record OpaProperties(
         @DefaultValue("true") boolean syncOnStartup,
         @DefaultValue("true") boolean seedSamplePolicies,
         /** Name of a Spring SSL bundle holding the client cert + CA for mutual TLS; blank = plain HTTP. */
-        @DefaultValue("") String sslBundle) {}
+        @DefaultValue("") String sslBundle,
+        /** Second OPA used only to validate and simulate candidate policies; blank disables those features. */
+        @DefaultValue("") String sandboxUrl) {}

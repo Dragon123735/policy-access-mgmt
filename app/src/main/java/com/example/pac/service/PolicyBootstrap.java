@@ -1,7 +1,6 @@
 package com.example.pac.service;
 
 import com.example.pac.config.OpaProperties;
-import com.example.pac.domain.Policy;
 import com.example.pac.opa.PolicyEngine;
 import com.example.pac.repository.PolicyRepository;
 import java.io.IOException;
@@ -55,7 +54,7 @@ public class PolicyBootstrap implements ApplicationRunner {
             String filename = r.getFilename() == null ? "sample.rego" : r.getFilename();
             String name = filename.replaceFirst("\\.rego$", "");
             String rego = new String(r.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-            repository.save(new Policy(name, "Sample policy seeded from " + filename, rego));
+            policyService.seed(name, "Sample policy seeded from " + filename, rego);
             log.info("Seeded sample policy '{}'", name);
         }
     }

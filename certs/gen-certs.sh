@@ -1,6 +1,6 @@
 #!/bin/sh
 # Generates a throwaway DEV certificate authority plus:
-#   opa.crt/opa.key      server cert for OPA        (SAN: opa, localhost)
+#   opa.crt/opa.key      server cert for OPA        (SAN: opa, opa-sandbox, localhost)
 #   client.crt/client.key client cert for the app    (CN: pac-app)
 # Used by the `certs` init service in docker-compose.yml, or run by hand:  ./certs/gen-certs.sh ./certs/out
 #
@@ -13,7 +13,8 @@ OUT="${1:-/certs}"
 mkdir -p "$OUT"
 cd "$OUT"
 
-if [ -f ca.crt ] && [ -f opa.crt ] && [ -f client.crt ]; then
+# Certs from an older version (before the sandbox OPA existed) lack the opa-sandbox name: regenerate them.
+if [ -f ca.crt ] && [ -f opa.crt ] && [ -f client.crt ] && openssl x509 -in opa.crt -noout -ext subjectAltName 2>/dev/null | grep -q "opa-sandbox"; then
   echo "certs already present in $OUT - leaving them alone (delete the volume to rotate)"
   exit 0
 fi
@@ -28,7 +29,7 @@ openssl req -x509 -new -nodes -key ca.key -sha256 -days "$DAYS" -subj "/CN=pac-d
 openssl genrsa -out opa.key 2048 2>/dev/null
 openssl req -new -key opa.key -subj "/CN=opa" -out opa.csr
 cat > opa.ext <<EOF
-subjectAltName = DNS:opa, DNS:localhost, IP:127.0.0.1
+subjectAltName = DNS:opa, DNS:opa-sandbox, DNS:localhost, IP:127.0.0.1
 extendedKeyUsage = serverAuth
 keyUsage = digitalSignature, keyEncipherment
 EOF

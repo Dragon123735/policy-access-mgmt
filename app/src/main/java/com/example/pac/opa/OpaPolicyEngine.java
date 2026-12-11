@@ -11,7 +11,6 @@ import java.util.Map;
 import org.springframework.boot.ssl.SslBundles;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
-import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
@@ -21,13 +20,12 @@ import org.springframework.web.client.RestClientException;
  * When {@code app.opa.ssl-bundle} is set, the connection uses mutual TLS: the app verifies OPA's
  * certificate against the dev CA and presents its own client certificate, which OPA requires.
  */
-@Component
 public class OpaPolicyEngine implements PolicyEngine {
 
     private final RestClient rest;
     private final String packageName;
 
-    public OpaPolicyEngine(RestClient.Builder builder, OpaProperties props, SslBundles sslBundles) {
+    public OpaPolicyEngine(RestClient.Builder builder, String baseUrl, OpaProperties props, SslBundles sslBundles) {
         // HTTP/1.1 on purpose: the JDK client otherwise attempts an h2c upgrade on plain HTTP and OPA
         // calls are small, sequential request/response pairs that gain nothing from multiplexing.
         HttpClient.Builder http = HttpClient.newBuilder()
@@ -39,7 +37,7 @@ public class OpaPolicyEngine implements PolicyEngine {
         }
         JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(http.build());
         factory.setReadTimeout(props.timeout());
-        this.rest = builder.clone().baseUrl(props.url()).requestFactory(factory).build();
+        this.rest = builder.clone().baseUrl(baseUrl).requestFactory(factory).build();
         this.packageName = props.packageName();
     }
 
@@ -99,6 +97,20 @@ public class OpaPolicyEngine implements PolicyEngine {
             throw new InvalidPolicyException(extractMessage(e));
         } catch (RestClientException e) {
             throw new PolicyEngineUnavailableException("Could not delete policy from OPA", e);
+        }
+    }
+
+    @Override
+    public java.util.Set<String> listPolicyIds() {
+        try {
+            JsonNode body = rest.get().uri("/v1/policies").retrieve().body(JsonNode.class);
+            java.util.Set<String> ids = new java.util.LinkedHashSet<>();
+            if (body != null) {
+                body.path("result").forEach(p -> ids.add(p.path("id").asText()));
+            }
+            return ids;
+        } catch (RestClientException e) {
+            throw new PolicyEngineUnavailableException("Could not list OPA policies", e);
         }
     }
 

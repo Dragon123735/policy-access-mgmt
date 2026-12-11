@@ -69,6 +69,25 @@ services:
         condition: service_completed_successfully
     # No published port: OPA is reachable only from inside the compose network.
 
+  # Second OPA, used ONLY to compile and replay candidate policies ("simulate before you approve").
+  # It never serves live decisions, so experiments cannot affect them. Same mTLS setup as the live OPA.
+  opa-sandbox:
+    image: openpolicyagent/opa:latest
+    command:
+      - run
+      - --server
+      - --addr=0.0.0.0:8181
+      - --log-level=info
+      - --tls-cert-file=/certs/opa.crt
+      - --tls-private-key-file=/certs/opa.key
+      - --tls-ca-cert-file=/certs/ca.crt
+      - --authentication=tls
+    volumes:
+      - certs:/certs:ro
+    depends_on:
+      certs:
+        condition: service_completed_successfully
+
   app:
     build:
       context: .
@@ -80,6 +99,8 @@ services:
         condition: service_healthy
       opa:
         condition: service_started
+      opa-sandbox:
+        condition: service_started
       certs:
         condition: service_completed_successfully
     environment:
@@ -89,6 +110,8 @@ services:
       OIDC_ISSUER: http://localhost:8180/realms/pac
       OIDC_JWKS_URI: http://keycloak:8080/realms/pac/protocol/openid-connect/certs
       OPA_URL: https://opa:8181
+      OPA_SANDBOX_URL: https://opa-sandbox:8181
+      AUDIT_HMAC_KEY: ${AUDIT_HMAC_KEY:?set AUDIT_HMAC_KEY in .env}
       OPA_SSL_BUNDLE: opa
       OPA_CLIENT_CERT: file:/certs/client.crt
       OPA_CLIENT_KEY: file:/certs/client.key

@@ -30,7 +30,8 @@ import picocli.CommandLine.Spec;
  */
 @Command(name = "pac", mixinStandardHelpOptions = true, version = "pac 1.0.0",
         description = "Manage policies and test authorization decisions.",
-        subcommands = {PacCli.Login.class, PacCli.PolicyCmd.class, PacCli.AuthzCmd.class})
+        subcommands = {PacCli.Login.class, PacCli.PolicyCmd.class, PacCli.AuthzCmd.class, PacCli.ChangeCmd.class,
+                PacCli.AuditCmd.class, PacCli.RebacCmd.class})
 public class PacCli implements Runnable {
 
     @Option(names = "--url", description = "API base URL (env PAC_URL, default http://localhost:8080)")
@@ -125,7 +126,8 @@ public class PacCli implements Runnable {
 
     @Command(name = "policy", description = "Manage policies (ADMIN).",
             subcommands = {PolicyCmd.ListCmd.class, PolicyCmd.GetCmd.class, PolicyCmd.CreateCmd.class,
-                    PolicyCmd.UpdateCmd.class, PolicyCmd.DeleteCmd.class})
+                    PolicyCmd.UpdateCmd.class, PolicyCmd.DeleteCmd.class, PolicyCmd.VersionsCmd.class,
+                    PolicyCmd.DiffCmd.class, PolicyCmd.RollbackCmd.class, PolicyCmd.SimulateCmd.class})
     static class PolicyCmd implements Runnable {
         @Spec CommandSpec spec;
 
@@ -193,6 +195,54 @@ public class PacCli implements Runnable {
             }
         }
 
+        @Command(name = "versions", description = "Show a policy's version history (newest first).")
+        static class VersionsCmd extends Base {
+            @Parameters(index = "0", paramLabel = "<id>") String id;
+            @Override void execute(PacCli root, ApiClient api) {
+                JsonNode res = api.request("GET", "/api/v1/policies/" + id + "/versions", null);
+                if ("table".equals(root.output)) {
+                    root.out.print(Table.render(res, List.of("version", "name", "created_by", "created_at")));
+                } else {
+                    root.out.println(res.toPrettyString());
+                }
+            }
+        }
+
+        @Command(name = "diff", description = "Line diff between two versions of a policy.")
+        static class DiffCmd extends Base {
+            @Parameters(index = "0", paramLabel = "<id>") String id;
+            @Option(names = "--from", required = true) int from;
+            @Option(names = "--to", required = true) int to;
+            @Override void execute(PacCli root, ApiClient api) {
+                JsonNode res = api.request("GET", "/api/v1/policies/" + id + "/diff?from=" + from + "&to=" + to, null);
+                res.path("lines").forEach(l -> root.out.println(l.asText()));
+                root.out.println("(+" + res.path("additions").asInt() + " -" + res.path("deletions").asInt() + ")");
+            }
+        }
+
+        @Command(name = "rollback", description = "Propose restoring an earlier version (creates a change request).")
+        static class RollbackCmd extends Base {
+            @Parameters(index = "0", paramLabel = "<id>") String id;
+            @Option(names = "--to", required = true, description = "Version number to restore") int to;
+            @Override void execute(PacCli root, ApiClient api) {
+                root.out.println(api.request("POST", "/api/v1/policies/" + id + "/rollback",
+                        api.mapper().createObjectNode().put("target_version", to)).toPrettyString());
+            }
+        }
+
+        @Command(name = "simulate", description = "Dry run: replay recent audited decisions against a candidate policy.")
+        static class SimulateCmd extends Base {
+            @Option(names = "--file", required = true, description = "Candidate .rego file") Path file;
+            @Option(names = "--policy", description = "Id of the policy the candidate would replace (omit for a new policy)") String policyId;
+            @Option(names = "--limit", defaultValue = "100", description = "How many recent decisions to replay (1-500)") int limit;
+            @Override void execute(PacCli root, ApiClient api) throws IOException {
+                ObjectNode body = api.mapper().createObjectNode()
+                        .put("rego_code", Files.readString(file, StandardCharsets.UTF_8)).put("limit", limit);
+                if (policyId != null) body.put("policy_id", policyId);
+                root.out.println(api.request("POST", "/api/v1/policies/simulate", body).toPrettyString());
+            }
+        }
+
         static ObjectNode payload(ApiClient api, Path file, String name, String description) throws IOException {
             String rego = Files.readString(file, StandardCharsets.UTF_8);
             String fileName = file.getFileName().toString();
@@ -244,6 +294,184 @@ public class PacCli implements Runnable {
                     spec.commandLine().getErr().println("Error: invalid JSON argument: " + e.getMessage());
                     return 2;
                 }
+            }
+        }
+    }
+
+    // ---- change requests (two-person rule) -------------------------------------------------------
+
+    @Command(name = "change", description = "Review policy change requests (two-person rule, ADMIN).",
+            subcommands = {ChangeCmd.ListCmd.class, ChangeCmd.ShowCmd.class, ChangeCmd.DiffCmd.class,
+                    ChangeCmd.Approve.class, ChangeCmd.Reject.class, ChangeCmd.Cancel.class})
+    static class ChangeCmd implements Runnable {
+        @Spec CommandSpec spec;
+
+        @Override public void run() { spec.commandLine().usage(root(spec).out); }
+
+        @Command(name = "list", description = "List change requests.")
+        static class ListCmd extends Base {
+            @Option(names = "--status", description = "PENDING | APPROVED | REJECTED | CANCELLED") String status;
+            @Override void execute(PacCli root, ApiClient api) {
+                JsonNode res = api.request("GET", "/api/v1/change-requests" + (status == null ? "" : "?status=" + status), null);
+                if ("table".equals(root.output)) {
+                    root.out.print(Table.render(res, List.of("id", "type", "status", "name", "requested_by")));
+                } else {
+                    root.out.println(res.toPrettyString());
+                }
+            }
+        }
+
+        @Command(name = "show", description = "Show one change request.")
+        static class ShowCmd extends Base {
+            @Parameters(index = "0", paramLabel = "<id>") String id;
+            @Override void execute(PacCli root, ApiClient api) {
+                root.out.println(api.request("GET", "/api/v1/change-requests/" + id, null).toPrettyString());
+            }
+        }
+
+        @Command(name = "diff", description = "Current policy text vs the text this request proposes.")
+        static class DiffCmd extends Base {
+            @Parameters(index = "0", paramLabel = "<id>") String id;
+            @Override void execute(PacCli root, ApiClient api) {
+                JsonNode res = api.request("GET", "/api/v1/change-requests/" + id + "/diff", null);
+                res.path("lines").forEach(l -> root.out.println(l.asText()));
+                root.out.println("(+" + res.path("additions").asInt() + " -" + res.path("deletions").asInt() + ")");
+            }
+        }
+
+        @Command(name = "approve", description = "Approve and apply a change (not your own: two-person rule).")
+        static class Approve extends Decide { @Override String verb() { return "approve"; } }
+
+        @Command(name = "reject", description = "Reject a change request filed by someone else.")
+        static class Reject extends Decide { @Override String verb() { return "reject"; } }
+
+        @Command(name = "cancel", description = "Withdraw your own pending change request.")
+        static class Cancel extends Decide { @Override String verb() { return "cancel"; } }
+
+        /** approve / reject / cancel share one shape. */
+        abstract static class Decide extends Base {
+            @Parameters(index = "0", paramLabel = "<id>") String id;
+            @Option(names = "--comment", description = "Optional note recorded with the decision") String comment;
+            abstract String verb();
+            @Override void execute(PacCli root, ApiClient api) {
+                ObjectNode body = api.mapper().createObjectNode();
+                if (comment != null) body.put("comment", comment);
+                root.out.println(api.request("POST", "/api/v1/change-requests/" + id + "/" + verb(), body).toPrettyString());
+            }
+        }
+    }
+
+    // ---- audit -----------------------------------------------------------------------------------
+
+    @Command(name = "audit", description = "Tamper-evident audit log (ADMIN).",
+            subcommands = {AuditCmd.Verify.class, AuditCmd.Head.class})
+    static class AuditCmd implements Runnable {
+        @Spec CommandSpec spec;
+
+        @Override public void run() { spec.commandLine().usage(root(spec).out); }
+
+        @Command(name = "head", description = "Print the current chain head. Store it where the DB admin cannot write.")
+        static class Head extends Base {
+            @Override void execute(PacCli root, ApiClient api) {
+                root.out.println(api.request("GET", "/api/v1/audit/head", null).toPrettyString());
+            }
+        }
+
+        @Command(name = "verify", description = "Recompute the hash chain. Exit code 0 = intact, 4 = TAMPERING DETECTED.")
+        static class Verify implements Callable<Integer> {
+            @Spec CommandSpec spec;
+            @Option(names = "--expect-seq", description = "Checkpoint seq from an earlier `audit head` (detects truncation)") Long expectSeq;
+            @Option(names = "--expect-hash", description = "Checkpoint hash from the same `audit head`") String expectHash;
+
+            @Override
+            public Integer call() {
+                PacCli root = PacCli.root(spec);
+                if ((expectSeq == null) != (expectHash == null)) {
+                    spec.commandLine().getErr().println("Error: --expect-seq and --expect-hash must be given together");
+                    return 2;
+                }
+                try {
+                    String q = expectSeq == null ? "" : "?expected_seq=" + expectSeq + "&expected_hash=" + expectHash;
+                    JsonNode res = root.client().request("GET", "/api/v1/audit/verify" + q, null);
+                    root.out.println(res.toPrettyString());
+                    if (!res.path("valid").asBoolean(false)) {
+                        spec.commandLine().getErr().println("TAMPERING DETECTED: " + res.path("reason").asText());
+                        return 4;
+                    }
+                    return 0;
+                } catch (ApiException e) {
+                    spec.commandLine().getErr().println("Error: " + e.getMessage());
+                    return 1;
+                }
+            }
+        }
+    }
+
+    // ---- rebac -----------------------------------------------------------------------------------
+
+    @Command(name = "rebac", description = "Relationship-based access control (Zanzibar-style tuples).",
+            subcommands = {RebacCmd.Check.class, RebacCmd.Write.class, RebacCmd.Delete.class, RebacCmd.ListObjects.class})
+    static class RebacCmd implements Runnable {
+        @Spec CommandSpec spec;
+
+        @Override public void run() { spec.commandLine().usage(root(spec).out); }
+
+        @Command(name = "check", description = "Does SUBJECT hold RELATION on OBJECT? Exit code 0 = yes, 3 = no.")
+        static class Check implements Callable<Integer> {
+            @Spec CommandSpec spec;
+            @Option(names = "--object", required = true, description = "type:id, e.g. doc:readme") String object;
+            @Option(names = "--relation", required = true) String relation;
+            @Option(names = "--subject", required = true, description = "type:id or type:id#relation, e.g. user:alice") String subject;
+
+            @Override
+            public Integer call() {
+                PacCli root = PacCli.root(spec);
+                try {
+                    ApiClient api = root.client();
+                    JsonNode res = api.request("POST", "/api/v1/rebac/check", api.mapper().createObjectNode()
+                            .put("object", object).put("relation", relation).put("subject", subject));
+                    root.out.println(res.toPrettyString());
+                    return res.path("allowed").asBoolean(false) ? 0 : 3;
+                } catch (ApiException e) {
+                    spec.commandLine().getErr().println("Error: " + e.getMessage());
+                    return 1;
+                }
+            }
+        }
+
+        abstract static class TupleCmd extends Base {
+            @Option(names = "--object", required = true) String object;
+            @Option(names = "--relation", required = true) String relation;
+            @Option(names = "--subject", required = true) String subject;
+            ObjectNode body(ApiClient api) {
+                return api.mapper().createObjectNode().put("object", object).put("relation", relation).put("subject", subject);
+            }
+        }
+
+        @Command(name = "write", description = "Write a relationship tuple (ADMIN).")
+        static class Write extends TupleCmd {
+            @Override void execute(PacCli root, ApiClient api) {
+                root.out.println(api.request("POST", "/api/v1/rebac/tuples", body(api)).toPrettyString());
+            }
+        }
+
+        @Command(name = "delete", description = "Delete a relationship tuple (ADMIN).")
+        static class Delete extends TupleCmd {
+            @Override void execute(PacCli root, ApiClient api) {
+                api.request("DELETE", "/api/v1/rebac/tuples", body(api));
+                root.out.println("Deleted " + object + "#" + relation + "@" + subject);
+            }
+        }
+
+        @Command(name = "list-objects", description = "Which objects of a type can SUBJECT reach via RELATION?")
+        static class ListObjects extends Base {
+            @Option(names = "--type", required = true, description = "Object type, e.g. doc") String type;
+            @Option(names = "--relation", required = true) String relation;
+            @Option(names = "--subject", required = true) String subject;
+            @Option(names = "--limit", defaultValue = "100") int limit;
+            @Override void execute(PacCli root, ApiClient api) {
+                root.out.println(api.request("POST", "/api/v1/rebac/list-objects", api.mapper().createObjectNode()
+                        .put("object_type", type).put("relation", relation).put("subject", subject).put("limit", limit)).toPrettyString());
             }
         }
     }

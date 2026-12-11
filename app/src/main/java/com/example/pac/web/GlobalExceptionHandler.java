@@ -1,6 +1,7 @@
 package com.example.pac.web;
 
 import com.example.pac.dto.Dtos.ApiError;
+import com.example.pac.exception.Exceptions.BadRequestException;
 import com.example.pac.exception.Exceptions.ConflictException;
 import com.example.pac.exception.Exceptions.InvalidPolicyException;
 import com.example.pac.exception.Exceptions.NotFoundException;
@@ -35,6 +36,9 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(NotFoundException.class)
     ResponseEntity<Object> notFound(NotFoundException e) { return body(HttpStatus.NOT_FOUND, e.getMessage(), List.of()); }
+
+    @ExceptionHandler(BadRequestException.class)
+    ResponseEntity<Object> badRequest(BadRequestException e) { return body(HttpStatus.BAD_REQUEST, e.getMessage(), List.of()); }
 
     @ExceptionHandler(ConflictException.class)
     ResponseEntity<Object> conflict(ConflictException e) { return body(HttpStatus.CONFLICT, e.getMessage(), List.of()); }

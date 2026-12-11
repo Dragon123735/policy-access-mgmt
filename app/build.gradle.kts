@@ -37,6 +37,7 @@ dependencies {
 tasks.processResources {
     from(rootProject.file("policies")) {
         include("*.rego")
+        exclude("*_test.rego")   // unit tests must never be seeded as live policies
         into("sample-policies")
     }
 }

@@ -31,6 +31,7 @@ public abstract class AbstractIntegrationTest {
         registry.add("spring.datasource.username", Infra.POSTGRES::getUsername);
         registry.add("spring.datasource.password", Infra.POSTGRES::getPassword);
         registry.add("app.opa.url", Infra.OPA::baseUrl);
+        registry.add("app.opa.sandbox-url", Infra.OPA::baseUrl);
         registry.add("app.auth.jwk-set-uri", () -> Infra.OPA.baseUrl() + "/jwks");
     }
 
@@ -40,6 +41,7 @@ public abstract class AbstractIntegrationTest {
         // Happy-path defaults; individual tests override as needed.
         Infra.OPA.stubFor(WireMock.get(WireMock.urlPathEqualTo("/jwks"))
                 .willReturn(WireMock.okJson(TestTokens.jwks(TestTokens.KEY))));
+        Infra.OPA.stubFor(WireMock.get(WireMock.urlPathEqualTo("/v1/policies")).willReturn(WireMock.okJson("{\"result\":[]}")));
         Infra.OPA.stubFor(WireMock.put(WireMock.urlPathMatching("/v1/policies/.*")).willReturn(WireMock.ok()));
         Infra.OPA.stubFor(WireMock.delete(WireMock.urlPathMatching("/v1/policies/.*")).willReturn(WireMock.ok()));
         Infra.OPA.stubFor(WireMock.post(WireMock.urlPathEqualTo("/v1/data/authz"))
@@ -47,6 +49,8 @@ public abstract class AbstractIntegrationTest {
     }
 
     protected String adminToken() { return TestTokens.admin(); }
+
+    protected String admin2Token() { return TestTokens.bearer("admin2", "ADMIN", "USER"); }
 
     protected String userToken() { return TestTokens.user(); }
 }

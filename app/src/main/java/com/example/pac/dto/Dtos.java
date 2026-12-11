@@ -42,14 +42,19 @@ public final class Dtos {
     }
 
     public record AuditLogResponse(
-            UUID decisionId, Map<String, Object> subject, Map<String, Object> resource,
-            String action, boolean allowed, String reason, Instant timestamp) {
+            UUID decisionId, String kind, Map<String, Object> subject, Map<String, Object> resource,
+            String action, boolean allowed, String reason, Instant timestamp, Long seq, String hash) {
 
         public static AuditLogResponse from(AuditLog a) {
-            return new AuditLogResponse(a.getDecisionId(), a.getSubject(), a.getResource(),
-                    a.getAction(), a.isAllowed(), a.getReason(), a.getTimestamp());
+            return new AuditLogResponse(a.getDecisionId(), a.getKind(), a.getSubject(), a.getResource(),
+                    a.getAction(), a.isAllowed(), a.getReason(), a.getTimestamp(), a.getSeq(), a.getHash());
         }
     }
+
+    public record AuditVerifyResponse(boolean valid, long entriesChecked, long legacyEntriesNotCovered,
+                                      Long headSeq, String headHash, Long failedSeq, String reason) {}
+
+    public record AuditHeadResponse(long seq, String hash) {}
 
     public record PageResponse<T>(List<T> items, long total, int limit, int offset) {}
 

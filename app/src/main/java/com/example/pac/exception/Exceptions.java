@@ -13,6 +13,11 @@ public final class Exceptions {
         public ConflictException(String message) { super(message); }
     }
 
+    /** The request is well-formed JSON but semantically invalid (bad relation name, unknown namespace...). Maps to 400. */
+    public static class BadRequestException extends RuntimeException {
+        public BadRequestException(String message) { super(message); }
+    }
+
     /** Authenticated caller asked for something their identity does not permit. Maps to 403. */
     public static class ForbiddenException extends RuntimeException {
         public ForbiddenException(String message) { super(message); }

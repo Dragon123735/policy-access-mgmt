@@ -28,6 +28,8 @@ class PacCliTest {
 
     private HttpServer server;
     private final List<String> requests = new ArrayList<>();   // "METHOD path auth body"
+    /** Extra canned routes: "METHOD /path[?query]" -> response body (status 200). */
+    private final Map<String, String> routes = new java.util.HashMap<>();
     private int authorizeStatus = 200;
     private String authorizeBody = "{\"allowed\":true,\"reason\":\"ok\",\"decision_id\":\"d1\"}";
     private final ByteArrayOutputStream stdout = new ByteArrayOutputStream();
@@ -69,6 +71,8 @@ class PacCliTest {
             } else if (path.equals("/api/v1/policies/p-1") && method.equals("DELETE")) {
                 status = 204;
                 response = "";
+            } else if (routes.containsKey(method + " " + ex.getRequestURI())) {
+                response = routes.get(method + " " + ex.getRequestURI());
             } else {
                 status = 404;
                 response = "{\"status\":404,\"error\":\"Not Found\",\"message\":\"Policy not found\"}";
@@ -211,5 +215,100 @@ class PacCliTest {
     void serverErrorBodyIsShownToTheUser() {
         assertThat(run("policy", "get", "does-not-exist")).isEqualTo(1);
         assertThat(stderr.toString()).contains("404").contains("Policy not found");
+    }
+
+    // ---- Phase 2 commands ------------------------------------------------------------------------------
+
+    @Test
+    void changeListFiltersByStatusAndRendersATable() {
+        routes.put("GET /api/v1/change-requests?status=PENDING",
+                "[{\"id\":\"c-1\",\"type\":\"UPDATE\",\"status\":\"PENDING\",\"name\":\"rbac\",\"requested_by\":\"admin\"}]");
+        assertThat(run("-o", "table", "change", "list", "--status", "PENDING")).isZero();
+        assertThat(out()).contains("c-1").contains("UPDATE").contains("admin");
+    }
+
+    @Test
+    void changeApproveAndRejectPostTheCommentToTheRightEndpoint() {
+        routes.put("POST /api/v1/change-requests/c-1/approve", "{\"id\":\"c-1\",\"status\":\"APPROVED\"}");
+        routes.put("POST /api/v1/change-requests/c-2/reject", "{\"id\":\"c-2\",\"status\":\"REJECTED\"}");
+        assertThat(run("change", "approve", "c-1", "--comment", "lgtm")).isZero();
+        assertThat(out()).contains("APPROVED");
+        assertThat(requests.get(0)).startsWith("POST /api/v1/change-requests/c-1/approve").contains("\"comment\":\"lgtm\"");
+        assertThat(run("change", "reject", "c-2")).isZero();
+    }
+
+    @Test
+    void changeApproveSurfacesTheTwoPersonRuleError() {
+        // The fake server answers 404 for unknown routes; the CLI must report it, not crash.
+        assertThat(run("change", "approve", "missing")).isEqualTo(1);
+        assertThat(stderr.toString()).contains("Error:");
+    }
+
+    @Test
+    void policyDiffPrintsLinesAndTotals() {
+        routes.put("GET /api/v1/policies/p-1/diff?from=1&to=2",
+                "{\"lines\":[\"  package authz\",\"- allow if true\",\"+ allow if false\"],\"additions\":1,\"deletions\":1}");
+        assertThat(run("policy", "diff", "p-1", "--from", "1", "--to", "2")).isZero();
+        assertThat(out()).contains("- allow if true").contains("+ allow if false").contains("(+1 -1)");
+    }
+
+    @Test
+    void policyRollbackAndSimulateSendTheirPayloads(@TempDir Path dir) throws IOException {
+        routes.put("POST /api/v1/policies/p-1/rollback", "{\"id\":\"c-9\",\"type\":\"ROLLBACK\",\"status\":\"PENDING\"}");
+        routes.put("POST /api/v1/policies/simulate", "{\"evaluated\":10,\"newly_allowed\":2,\"newly_denied\":0}");
+        assertThat(run("policy", "rollback", "p-1", "--to", "1")).isZero();
+        assertThat(requests.get(0)).contains("\"target_version\":1");
+
+        Path file = dir.resolve("cand.rego");
+        Files.writeString(file, "package authz");
+        assertThat(run("policy", "simulate", "--file", file.toString(), "--policy", "p-1", "--limit", "25")).isZero();
+        String sim = requests.stream().filter(r -> r.contains("/simulate")).findFirst().orElseThrow();
+        assertThat(sim).contains("\"policy_id\":\"p-1\"").contains("\"limit\":25").contains("package authz");
+        assertThat(out()).contains("\"newly_allowed\" : 2");
+    }
+
+    @Test
+    void auditVerifyExitsZeroWhenIntactAndFourWhenTampered() {
+        routes.put("GET /api/v1/audit/verify", "{\"valid\":true,\"entries_checked\":12}");
+        assertThat(run("audit", "verify")).isZero();
+
+        routes.put("GET /api/v1/audit/verify?expected_seq=7&expected_hash=abc",
+                "{\"valid\":false,\"failed_seq\":7,\"reason\":\"hash mismatch: entry was modified or forged\"}");
+        assertThat(run("audit", "verify", "--expect-seq", "7", "--expect-hash", "abc")).isEqualTo(4);
+        assertThat(stderr.toString()).contains("TAMPERING DETECTED").contains("hash mismatch");
+    }
+
+    @Test
+    void auditVerifyRequiresTheCheckpointPairTogether() {
+        assertThat(run("audit", "verify", "--expect-seq", "7")).isEqualTo(2);
+        assertThat(stderr.toString()).contains("must be given together");
+        assertThat(requests).isEmpty();
+    }
+
+    @Test
+    void auditHeadPrintsTheCheckpoint() {
+        routes.put("GET /api/v1/audit/head", "{\"seq\":42,\"hash\":\"deadbeef\"}");
+        assertThat(run("audit", "head")).isZero();
+        assertThat(out()).contains("\"seq\" : 42").contains("deadbeef");
+    }
+
+    @Test
+    void rebacCheckExitsZeroOrThree() {
+        routes.put("POST /api/v1/rebac/check", "{\"allowed\":true,\"proof\":[\"direct tuple\"],\"decision_id\":\"d\"}");
+        assertThat(run("rebac", "check", "--object", "doc:a", "--relation", "viewer", "--subject", "user:alice")).isZero();
+        assertThat(requests.get(0)).contains("\"object\":\"doc:a\"").contains("\"subject\":\"user:alice\"");
+
+        routes.put("POST /api/v1/rebac/check", "{\"allowed\":false,\"proof\":[],\"decision_id\":\"d\"}");
+        assertThat(run("rebac", "check", "--object", "doc:a", "--relation", "viewer", "--subject", "user:bob")).isEqualTo(3);
+    }
+
+    @Test
+    void rebacWriteAndListObjectsSendSnakeCaseBodies() {
+        routes.put("POST /api/v1/rebac/tuples", "{\"object\":\"doc:a\"}");
+        routes.put("POST /api/v1/rebac/list-objects", "{\"objects\":[\"doc:a\"],\"truncated\":false}");
+        assertThat(run("rebac", "write", "--object", "doc:a", "--relation", "viewer", "--subject", "user:alice")).isZero();
+        assertThat(run("rebac", "list-objects", "--type", "doc", "--relation", "viewer", "--subject", "user:alice")).isZero();
+        assertThat(requests.get(1)).contains("\"object_type\":\"doc\"").contains("\"limit\":100");
+        assertThat(out()).contains("doc:a");
     }
 }

@@ -6,6 +6,7 @@ import com.example.pac.security.TokenValidation;
 import java.util.List;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -47,8 +48,11 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/v3/api-docs/**", "/swagger-ui.html", "/swagger-ui/**").permitAll()
                 .requestMatchers("/actuator/health/**", "/error").permitAll()
+                // ReBAC queries: any authenticated caller, but RebacService restricts non-privileged callers to themselves.
+                .requestMatchers(HttpMethod.POST, "/api/v1/rebac/check", "/api/v1/rebac/list-objects").authenticated()
                 // Admin-only management endpoints (realm role ADMIN).
-                .requestMatchers("/api/v1/policies/**", "/api/v1/audit/**").hasRole("ADMIN")
+                .requestMatchers("/api/v1/policies/**", "/api/v1/change-requests/**", "/api/v1/audit/**",
+                        "/api/v1/rebac/**").hasRole("ADMIN")
                 // Everything else (e.g. /authorize) needs any valid token; finer rules live in the services.
                 .anyRequest().authenticated())
             // Missing/invalid token -> 401 + WWW-Authenticate; valid token without role -> 403.
