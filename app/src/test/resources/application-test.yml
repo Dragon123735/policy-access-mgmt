@@ -1,0 +1,14 @@
+app:
+  jwt:
+    secret: test-secret-test-secret-test-secret-0123456789
+    ttl: 1h
+  opa:
+    sync-on-startup: false
+    seed-sample-policies: false
+  demo:
+    admin-password: admin
+    user-password: user
+
+spring:
+  datasource:
+    password: test

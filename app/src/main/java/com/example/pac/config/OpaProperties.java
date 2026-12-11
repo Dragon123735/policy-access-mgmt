@@ -1,0 +1,14 @@
+package com.example.pac.config;
+
+import java.time.Duration;
+import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.DefaultValue;
+
+/** OPA connection and bootstrap settings ({@code app.opa.*}). */
+@ConfigurationProperties(prefix = "app.opa")
+public record OpaProperties(
+        @DefaultValue("http://localhost:8181") String url,
+        @DefaultValue("authz") String packageName,
+        @DefaultValue("2s") Duration timeout,
+        @DefaultValue("true") boolean syncOnStartup,
+        @DefaultValue("true") boolean seedSamplePolicies) {}

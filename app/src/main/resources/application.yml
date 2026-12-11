@@ -1,0 +1,56 @@
+spring:
+  application:
+    name: policy-access-mgmt
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/pac}
+    username: ${DB_USER:pac}
+    # No default on purpose: the app refuses to start without credentials.
+    password: ${DB_PASSWORD}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: none   # schema is owned by Flyway
+  flyway:
+    enabled: true
+  jackson:
+    property-naming-strategy: SNAKE_CASE
+
+server:
+  port: 8080
+  error:
+    include-message: never
+    include-stacktrace: never
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+
+app:
+  jwt:
+    # No default on purpose (>= 32 chars). Supplied via JWT_SECRET.
+    secret: ${JWT_SECRET}
+    ttl: 1h
+    issuer: policy-access-mgmt
+  opa:
+    url: ${OPA_URL:http://localhost:8181}
+    package-name: authz            # queried as data.authz
+    timeout: 2s
+    sync-on-startup: true
+    seed-sample-policies: true
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000,http://localhost:8081}
+  rate-limit:
+    capacity: 60
+    window: 1m
+  demo:
+    admin-password: ${DEMO_ADMIN_PASSWORD:admin}
+    user-password: ${DEMO_USER_PASSWORD:user}
