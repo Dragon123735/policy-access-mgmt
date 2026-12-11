@@ -40,7 +40,7 @@ Filled in as phases complete (see bottom of README for the final table).
 | Policy versioning, diff, rollback (rollback appends a new version) | Integration tests + live smoke test (v1 -> v2 -> rollback = v3 with v1's content) |
 | Two-person rule (requester != approver, one decision per request, stale-base 409, row locks) | 19 integration tests (self-approve 403, double-approve 409, stale base 409, reject / cancel rules, OPA outage leaves request PENDING) + live smoke test |
 | Simulation against the last N audited decisions | 8 unit tests (fake engine: flips, caps, restore-on-failure) + **live against a real second OPA** (candidate allowing `write` flipped 4 audited denials; live decisions unchanged) |
-| Rego unit tests with coverage in CI | `scripts/rego-test.sh`: 21 tests, 100 % coverage, floor 95 %; `opa fmt --list --fail` clean. CI job added (**not yet run on GitHub**) |
+| Rego unit tests with coverage in CI | `scripts/rego-test.sh`: 21 tests, 100 % coverage, floor 95 %; `opa fmt --list --fail` clean. CI job added; **all three CI jobs green on GitHub** |
 | Tamper-evident audit log (keyed HMAC-SHA256 chain, canonical JSON, advisory-lock serialised appends, append-only trigger, `/audit/verify`, `/audit/head`, CLI `audit verify`) | 6 unit + 10 integration tests (edit, mid-delete gap, key-less forgery, tail truncation via checkpoint, trigger, 6-thread concurrent writers) + live: edited a row as a "DB superuser" -> detected -> restored -> valid |
 | CLI additions | 24 CLI tests total (12 new) + real jar run against the live stack |
 | UI additions (approvals, history/diff/rollback, simulate, chain verify, ReBAC check) | **Served and syntax-checked only; not exercised in a real browser** |

@@ -161,8 +161,8 @@ Last full run on the development machine (JDK 21, Docker 29): **144 JVM tests (a
 
 * **The web UI has not been exercised in a real browser.** It is served, its JavaScript is syntax-checked and its API
   calls are covered by the API tests and the smoke test, but nobody has clicked through it. No screenshots are included for that reason.
-* **GitHub Actions has not run yet** at the time of writing; the workflow was written against the same commands that
-  pass locally (CI uses JDK 17 + Gradle 8.10.2; local runs used JDK 21 + Gradle 9, compiling with `--release 17`).
+* **CI** (`.github/workflows/ci.yml`: JVM tests on JDK 17 + Gradle 8.10.2, Rego tests with coverage floor, Docker image builds)
+  passed on GitHub for the first push of this version. Local runs used JDK 21 + Gradle 9 compiling with `--release 17`.
 * **No performance numbers.** No load test has been run, so none are claimed.
 * **Keycloak runs in `start-dev`** (HTTP, embedded H2). Production TLS/HA/DB are not exercised.
 * OPA runs as `openpolicyagent/opa:latest` (unpinned); the Rego tests passed against whatever `latest` was at the time.
