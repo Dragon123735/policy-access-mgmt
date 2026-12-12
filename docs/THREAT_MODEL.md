@@ -160,7 +160,7 @@ Attacker profiles considered: (A) anonymous internet user; (B) authenticated low
 | **R9** | **Rate limiting is per instance** and keyed on identity (IP fallback behind a proxy needs trusted `X-Forwarded-For` handling) | In-process Caffeine buckets | Shared bucket store; edge rate limiting |
 | **R10** | **Availability of the audit chain**: appends are serialised through one lock, and a failed audit write fails the decision (fail closed) | Needed for a gap-free chain | Batch/sequence reservation; accept the throughput limit knowingly (not measured here) |
 | **R11** | **DB-then-OPA is not atomic.** If the DB commit fails after OPA accepted a push, OPA is ahead of the DB until the next startup sync | Two systems, no 2PC | Outbox + reconciler loop; periodic drift check |
-| **R12** | **Unverified in practice:** the browser UI (XSS posture is by construction, not tested in a browser), TLS termination in front of nginx (absent), multi-instance behaviour, dependency vulnerabilities (no scanner run), container hardening | Out of scope for this iteration | See the roadmap in the README |
+| **R12** | **Unverified in practice:** the browser UI beyond a scripted happy-path walkthrough (XSS posture is by construction, not tested adversarially), TLS termination in front of nginx (absent), multi-instance behaviour, dependency vulnerabilities (no scanner run), container hardening | Out of scope for this iteration | See the roadmap in the README |
 
 ## 5. Assumptions
 

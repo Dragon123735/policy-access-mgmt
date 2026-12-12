@@ -11,10 +11,10 @@
   'use strict';
 
   const API = ''; // same origin: nginx proxies /api to the Spring Boot app
-  // Keycloak is reached directly by the browser (its public URL must equal the token issuer).
+  // Keycloak's token endpoint is reached through nginx on the same origin (no CORS involved).
   // INTERIM (phase 1): resource-owner password grant via the dev client "pac-ui". Phase 6 replaces
   // this with Authorization Code + PKCE and turns direct grants off.
-  const OIDC = 'http://localhost:8180/realms/pac/protocol/openid-connect/token';
+  const OIDC = '/auth/token'; // same-origin: nginx proxies it to Keycloak's token endpoint
   const AUDIT_PAGE = 25;
   const state = { token: sessionStorage.getItem('token'), refresh: sessionStorage.getItem('refresh'), roles: JSON.parse(sessionStorage.getItem('roles') || '[]'),
                   user: sessionStorage.getItem('user'), auditOffset: 0, auditTotal: 0, editingId: null };
@@ -57,10 +57,10 @@
       logout();
       throw new Error('Session expired, please sign in again');
     }
-    if (res.status === 403) throw new Error('Forbidden: ADMIN role required');
     if (res.status === 429) throw new Error('Rate limit exceeded, slow down');
     const text = await res.text();
     const data = text ? JSON.parse(text) : null;
+    if (res.status === 403) throw new Error(`Forbidden (403): ${(data && data.message) || 'not allowed'}`);
     if (!res.ok) {
       const details = data && data.details && data.details.length ? ` (${data.details.join('; ')})` : '';
       throw new Error(((data && data.message) || `HTTP ${res.status}`) + details);
@@ -215,12 +215,12 @@
       const rows = page.items.map((a) => el('tr', {},
         el('td', { class: 'mono' }, a.seq ?? '—'),
         el('td', { class: 'mono text-nowrap' }, new Date(a.timestamp).toLocaleString()),
-        el('td', {}, a.kind),
+        el('td', { class: 'text-nowrap' }, a.kind),
         el('td', {}, el('span', { class: `badge ${a.allowed ? 'text-bg-success' : 'text-bg-danger'}` }, a.allowed ? 'ALLOW' : 'DENY')),
-        el('td', {}, a.action),
+        el('td', { class: 'text-nowrap' }, a.action),
         el('td', { class: 'mono' }, JSON.stringify(a.subject)),
         el('td', { class: 'mono' }, JSON.stringify(a.resource)),
-        el('td', {}, a.reason || ''),
+        el('td', { class: 'wrap' }, a.reason || ''),
         el('td', { class: 'mono' }, a.decision_id)));
       $('audit-rows').replaceChildren(...(rows.length ? rows : [el('tr', {}, el('td', { colspan: 9, class: 'text-muted' }, 'No decisions recorded yet'))]));
       const from = page.total === 0 ? 0 : state.auditOffset + 1;

@@ -43,7 +43,7 @@ Filled in as phases complete (see bottom of README for the final table).
 | Rego unit tests with coverage in CI | `scripts/rego-test.sh`: 21 tests, 100 % coverage, floor 95 %; `opa fmt --list --fail` clean. CI job added; **all three CI jobs green on GitHub** |
 | Tamper-evident audit log (keyed HMAC-SHA256 chain, canonical JSON, advisory-lock serialised appends, append-only trigger, `/audit/verify`, `/audit/head`, CLI `audit verify`) | 6 unit + 10 integration tests (edit, mid-delete gap, key-less forgery, tail truncation via checkpoint, trigger, 6-thread concurrent writers) + live: edited a row as a "DB superuser" -> detected -> restored -> valid |
 | CLI additions | 24 CLI tests total (12 new) + real jar run against the live stack |
-| UI additions (approvals, history/diff/rollback, simulate, chain verify, ReBAC check) | **Served and syntax-checked only; not exercised in a real browser** |
+| UI additions (approvals, history/diff/rollback, simulate, chain verify, ReBAC check) | **Driven in real Chromium (Playwright, 13 steps all OK) and screenshotted; happy-path walkthrough only, not a regression suite** |
 
 Bugs found by the new tests and fixed before commit:
 * `AuditService.record` (6-arg overload) ran without a transaction (self-invocation bypassed the Spring proxy), so the advisory lock was released immediately and concurrent writers produced duplicate `seq`. Caught by the concurrent-writers test; the lock now lives in `AdvisoryLock` (`Propagation.MANDATORY`) so this cannot silently regress.

@@ -142,6 +142,28 @@ pac audit verify --expect-seq 42 --expect-hash <hash>                      # exi
 
 Exit codes: `authz check` / `rebac check` → 0 allowed, 3 denied; `audit verify` → 0 intact, 4 tampered; 1 = API/transport error; 2 = bad arguments.
 
+## Screenshots
+
+Real captures from Chromium driving the running stack (`scripts/screenshots.sh`, Playwright in a container, 1280 px wide).
+The data was seeded through the API first (two admins, so the two-person rule is genuinely exercised); nothing is mocked.
+
+| | |
+|---|---|
+| **Sign-in** | ![Sign-in](docs/screenshots/01-login.png) |
+| **Policy list** | ![Policy list](docs/screenshots/03-policy-list.png) |
+| **Version history with a line diff (v1 → v2)** | ![Version diff](docs/screenshots/04-policy-version-diff.png) |
+| **Policy editor + simulation**: the candidate would flip two audited `write` decisions from DENY to ALLOW | ![Editor and simulation](docs/screenshots/05-policy-editor-simulation.png) |
+| **Authorization test: allow** | ![Allow](docs/screenshots/06-authz-allow.png) |
+| **Authorization test: deny (default deny)** | ![Deny](docs/screenshots/07-authz-deny.png) |
+| **Approvals (two-person rule)**: `admin2`'s pending request with its diff; `admin` may approve it, `admin2` could not | ![Approvals](docs/screenshots/08-approvals.png) |
+| **Relationship check with proof path** (doc inherits `viewer` from its parent folder) | ![ReBAC](docs/screenshots/09-rebac.png) |
+| **Audit log with hash-chain verification** ("chain intact") | ![Audit chain](docs/screenshots/10-audit-chain.png) |
+| **`user` asks about someone else → 403** (server-side self-only rule) | ![403 other subject](docs/screenshots/11-user-403-other-subject.png) |
+| **`user` hits an admin endpoint → 403.** The UI hides admin tabs from non-admins, so the tab was revealed through the page's DOM to show that the *server* refuses | ![403 admin action](docs/screenshots/12-user-403-admin-action.png) |
+
+To reproduce: `docker compose up --build -d && scripts/screenshots.sh`. The browser talks only to the UI origin: nginx proxies
+`/api` and, for login, Keycloak's token endpoint (`/auth/token`), so there are no cross-origin calls.
+
 ## Tests
 
 ```bash
@@ -159,8 +181,9 @@ Last full run on the development machine (JDK 21, Docker 29): **144 JVM tests (a
 
 ## Not verified (read this)
 
-* **The web UI has not been exercised in a real browser.** It is served, its JavaScript is syntax-checked and its API
-  calls are covered by the API tests and the smoke test, but nobody has clicked through it. No screenshots are included for that reason.
+* **The UI was driven in a real browser (Chromium via Playwright) once, for the screenshots below**: login, every screen shown, and the two 403 cases.
+  That is a scripted walkthrough of the happy paths (`e2e/screenshots.js`), **not** a regression suite: there are no assertions on
+  edge cases, other browsers, mobile layouts or accessibility, and it is not part of CI. The XSS posture (no `innerHTML`) is by construction, not browser-tested.
 * **CI** (`.github/workflows/ci.yml`: JVM tests on JDK 17 + Gradle 8.10.2, Rego tests with coverage floor, Docker image builds)
   passed on GitHub for the first push of this version. Local runs used JDK 21 + Gradle 9 compiling with `--release 17`.
 * **No performance numbers.** No load test has been run, so none are claimed.
