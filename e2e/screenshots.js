@@ -40,7 +40,7 @@ async function login(page, user) {
   await page.waitForSelector('#dashboard-view:not(.d-none)');
 }
 const tab = (page, name) => page.click(`#tabs [data-tab="${name}"]`);
-const shot = (page, file, opts = {}) => page.screenshot({ path: `${OUT}/${file}`, fullPage: true, ...opts });
+const shot = (page, file, opts = {}) => page.screenshot({ path: `${OUT}/${file}`, fullPage: true, animations: 'disabled', ...opts });
 
 (async () => {
   // ---- seed through the API (two admins so the two-person rule is really exercised) ----
@@ -83,13 +83,13 @@ const shot = (page, file, opts = {}) => page.screenshot({ path: `${OUT}/${file}`
 
   await step('02 admin login (same-origin /auth/token)', null, async () => { await login(page, 'admin'); });
 
-  await step('03 policy list', '03-policy-list.png', async () => {
+  await step('03 policy list', '02-policy-list.png', async () => {
     await tab(page, 'policies');
     await page.waitForSelector(`#policy-rows >> text=${name}`);
-    await shot(page, '03-policy-list.png');
+    await shot(page, '02-policy-list.png');
   });
 
-  await step('04 policy history with version diff', '04-policy-version-diff.png', async () => {
+  await step('04 policy history with version diff', '03-policy-version-diff.png', async () => {
     const row = page.locator('#policy-rows tr', { hasText: name });
     await row.getByRole('button', { name: 'History' }).click();
     await page.waitForSelector('#history-rows tr');
@@ -97,10 +97,10 @@ const shot = (page, file, opts = {}) => page.screenshot({ path: `${OUT}/${file}`
     await page.waitForFunction(() => document.getElementById('diff-view').textContent.includes('+'));
     const txt = await page.textContent('#diff-view');
     if (!txt.includes('finance')) throw new Error('diff does not show the v2 change');
-    await shot(page, '04-policy-version-diff.png');
+    await shot(page, '03-policy-version-diff.png');
   });
 
-  await step('05 policy editor + simulation', '05-policy-editor-simulation.png', async () => {
+  await step('05 policy editor + simulation', '04-policy-editor-simulation.png', async () => {
     const row = page.locator('#policy-rows tr', { hasText: name });
     await row.getByRole('button', { name: 'Edit' }).click();
     await page.waitForSelector('#policy-editor:not(.d-none)');
@@ -108,37 +108,37 @@ const shot = (page, file, opts = {}) => page.screenshot({ path: `${OUT}/${file}`
     await page.fill('#p-rego', 'package authz\nimport rego.v1\n\nallow if input.action == "write"\n');
     await page.click('#simulate');
     await page.waitForSelector('#sim-result .alert');
-    await shot(page, '05-policy-editor-simulation.png');
+    await shot(page, '04-policy-editor-simulation.png');
   });
 
-  await step('06 authorization test: ALLOW', '06-authz-allow.png', async () => {
+  await step('06 authorization test: ALLOW', '05-authz-allow.png', async () => {
     await tab(page, 'test');
     await page.fill('#az-subject', '{"id":"alice","roles":["USER"],"department":"engineering"}');
     await page.fill('#az-resource', '{"type":"document","department":"engineering"}');
     await page.fill('#az-action', 'read');
     await page.click('#authz-form button[type=submit]');
     await page.waitForSelector('#az-result .alert-success');
-    await shot(page, '06-authz-allow.png');
+    await shot(page, '05-authz-allow.png');
   });
 
-  await step('07 authorization test: DENY', '07-authz-deny.png', async () => {
+  await step('07 authorization test: DENY', '06-authz-deny.png', async () => {
     await page.fill('#az-subject', '{"id":"alice","roles":["USER"],"department":"engineering"}');
     await page.fill('#az-action', 'delete');
     await page.click('#authz-form button[type=submit]');
     await page.waitForSelector('#az-result .alert-danger');
-    await shot(page, '07-authz-deny.png');
+    await shot(page, '06-authz-deny.png');
   });
 
-  await step('08 approvals (two-person rule)', '08-approvals.png', async () => {
+  await step('08 approvals (two-person rule)', '07-approvals.png', async () => {
     await tab(page, 'approvals');
     await page.waitForSelector(`#cr-rows >> text=audit-readers-${RUN}`);
     // admin may approve admin2's request (not their own)
     await page.locator('#cr-rows tr', { hasText: `audit-readers-${RUN}` }).getByRole('button', { name: 'Diff' }).click();
     await page.waitForSelector('#cr-diff:not(.d-none)');
-    await shot(page, '08-approvals.png');
+    await shot(page, '07-approvals.png');
   });
 
-  await step('09 ReBAC check with proof path', '09-rebac.png', async () => {
+  await step('09 ReBAC check with proof path', '08-rebac.png', async () => {
     await tab(page, 'rebac');
     await page.fill('#rb-object', `doc:budget-${RUN}`);
     await page.fill('#rb-relation', 'viewer');
@@ -147,15 +147,15 @@ const shot = (page, file, opts = {}) => page.screenshot({ path: `${OUT}/${file}`
     await page.waitForSelector('#rebac-result .alert-success');
     const txt = await page.textContent('#rebac-result');
     if (!txt.includes(`folder:finance-${RUN}`)) throw new Error('proof path missing the parent folder');
-    await shot(page, '09-rebac.png');
+    await shot(page, '08-rebac.png');
   });
 
-  await step('10 audit log + chain verification', '10-audit-chain.png', async () => {
+  await step('10 audit log + chain verification', '09-audit-chain.png', async () => {
     await tab(page, 'audit');
     await page.waitForSelector('#audit-rows tr td.mono');
     await page.click('#audit-verify');
     await page.waitForFunction(() => document.getElementById('chain-status').textContent.includes('intact'));
-    await shot(page, '10-audit-chain.png');
+    await shot(page, '09-audit-chain.png');
   });
 
   // ---- ordinary user ----
@@ -166,17 +166,17 @@ const shot = (page, file, opts = {}) => page.screenshot({ path: `${OUT}/${file}`
     if (visible !== 0) throw new Error(`${visible} admin tabs visible to a normal user`);
   });
 
-  await step('12 user: 403 when asking about another subject', '11-user-403-other-subject.png', async () => {
+  await step('12 user: 403 when asking about another subject', '10-user-403-other-subject.png', async () => {
     await page.fill('#az-subject', '{"id":"admin","roles":["ADMIN"]}');
     await page.click('#authz-form button[type=submit]');
     await page.waitForSelector('#alert.alert-danger');
     const txt = await page.textContent('#alert');
     if (!txt.includes('403')) throw new Error('no 403 shown: ' + txt);
     console.log('        alert text: ' + txt);
-    await shot(page, '11-user-403-other-subject.png');
+    await shot(page, '10-user-403-other-subject.png');
   });
 
-  await step('13 user: 403 on an admin action (admin tab forced visible)', '12-user-403-admin-action.png', async () => {
+  await step('13 user: 403 on an admin action (admin tab forced visible)', '11-user-403-admin-action.png', async () => {
     // The UI hides admin tabs for non-admins. To show that the SERVER (not the UI) enforces this, reveal the
     // tab with the dev tools equivalent and click it: the API call must be rejected with 403.
     await page.evaluate(() => document.querySelectorAll('#tabs .admin-only').forEach((n) => n.classList.remove('d-none')));
@@ -185,7 +185,7 @@ const shot = (page, file, opts = {}) => page.screenshot({ path: `${OUT}/${file}`
     const txt = await page.textContent('#alert');
     if (!txt.includes('403')) throw new Error('expected 403, got: ' + txt);
     console.log('        alert text: ' + txt);
-    await shot(page, '12-user-403-admin-action.png');
+    await shot(page, '11-user-403-admin-action.png');
   });
 
   console.log('\nconsole/page errors:', consoleErrors.length ? consoleErrors : 'none');

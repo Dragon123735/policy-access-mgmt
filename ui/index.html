@@ -9,6 +9,8 @@
   <style>
     textarea.rego { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .85rem; min-height: 22rem; }
     pre.result { background: #f8f9fa; border: 1px solid #dee2e6; border-radius: .375rem; padding: .75rem; }
+    /* Bootstrap fades tab colours over 150 ms; switching tabs should be instant so the old tab never lingers as highlighted */
+    #tabs .nav-link { transition: none; }
     /* long reasons, JSON and ids must wrap inside the card instead of being clipped by it */
     td.wrap, td.mono { overflow-wrap: anywhere; }
     td.mono, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .8rem; }

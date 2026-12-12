@@ -150,16 +150,16 @@ The data was seeded through the API first (two admins, so the two-person rule is
 | | |
 |---|---|
 | **Sign-in** | ![Sign-in](docs/screenshots/01-login.png) |
-| **Policy list** | ![Policy list](docs/screenshots/03-policy-list.png) |
-| **Version history with a line diff (v1 → v2)** | ![Version diff](docs/screenshots/04-policy-version-diff.png) |
-| **Policy editor + simulation**: the candidate would flip two audited `write` decisions from DENY to ALLOW | ![Editor and simulation](docs/screenshots/05-policy-editor-simulation.png) |
-| **Authorization test: allow** | ![Allow](docs/screenshots/06-authz-allow.png) |
-| **Authorization test: deny (default deny)** | ![Deny](docs/screenshots/07-authz-deny.png) |
-| **Approvals (two-person rule)**: `admin2`'s pending request with its diff; `admin` may approve it, `admin2` could not | ![Approvals](docs/screenshots/08-approvals.png) |
-| **Relationship check with proof path** (doc inherits `viewer` from its parent folder) | ![ReBAC](docs/screenshots/09-rebac.png) |
-| **Audit log with hash-chain verification** ("chain intact") | ![Audit chain](docs/screenshots/10-audit-chain.png) |
-| **`user` asks about someone else → 403** (server-side self-only rule) | ![403 other subject](docs/screenshots/11-user-403-other-subject.png) |
-| **`user` hits an admin endpoint → 403.** The UI hides admin tabs from non-admins, so the tab was revealed through the page's DOM to show that the *server* refuses | ![403 admin action](docs/screenshots/12-user-403-admin-action.png) |
+| **Policy list** | ![Policy list](docs/screenshots/02-policy-list.png) |
+| **Version history with a line diff (v1 → v2)** | ![Version diff](docs/screenshots/03-policy-version-diff.png) |
+| **Policy editor + simulation**: the candidate would flip two audited `write` decisions from DENY to ALLOW | ![Editor and simulation](docs/screenshots/04-policy-editor-simulation.png) |
+| **Authorization test: allow** | ![Allow](docs/screenshots/05-authz-allow.png) |
+| **Authorization test: deny (default deny)** | ![Deny](docs/screenshots/06-authz-deny.png) |
+| **Approvals (two-person rule)**: `admin2`'s pending request with its diff; `admin` may approve it, `admin2` could not | ![Approvals](docs/screenshots/07-approvals.png) |
+| **Relationship check with proof path** (doc inherits `viewer` from its parent folder) | ![ReBAC](docs/screenshots/08-rebac.png) |
+| **Audit log with hash-chain verification** ("chain intact") | ![Audit chain](docs/screenshots/09-audit-chain.png) |
+| **`user` asks about someone else → 403** (server-side self-only rule) | ![403 other subject](docs/screenshots/10-user-403-other-subject.png) |
+| **`user` hits an admin endpoint → 403.** The UI hides admin tabs from non-admins, so the tab was revealed through the page's DOM to show that the *server* refuses | ![403 admin action](docs/screenshots/11-user-403-admin-action.png) |
 
 To reproduce: `docker compose up --build -d && scripts/screenshots.sh`. The browser talks only to the UI origin: nginx proxies
 `/api` and, for login, Keycloak's token endpoint (`/auth/token`), so there are no cross-origin calls.
